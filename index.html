@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="pt-BR" data-l="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Infinity View — estudo de caso</title>
+<meta name="description" content="App de vistoria de obras com PWA offline-first, RLS/RBAC real no Postgres e um módulo de gestão de obra (avanço, cronograma, orçamento, Curva S e produtividade da mão de obra).">
+<meta property="og:title" content="Infinity View — estudo de caso">
+<meta property="og:description" content="PWA offline-first de vistoria de obras, com RBAC real via Row Level Security e um módulo de gestão de obra.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2300676c'/%3E%3Cpath d='M20 68 L40 32 L58 56 L70 38 L82 68 Z' fill='none' stroke='%23c2a050' stroke-width='7' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#eef1f0; --paper-raised:#ffffff; --ink:#16212b; --ink-soft:#4e5f68; --ink-faint:#7c8b91;
+  --line:#c7d0d0; --line-strong:#a8b4b4;
+  --teal:#00676c; --teal-ink:#ffffff; --gold:#c2a050; --gold-ink:#17262a; --gold-texto:#886a24;
+  --ok:#2e7d4f; --erro:#b3261e;
+  --shadow:0 1px 2px rgba(22,33,43,.08), 0 10px 28px rgba(22,33,43,.08);
+  --radius:20px;
+  --sans:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --paper:#10161b; --paper-raised:#161f26; --ink:#e7ecec; --ink-soft:#a3b3b7; --ink-faint:#71828a;
+    --line:#263136; --line-strong:#35434a;
+    --teal:#4fc2c9; --teal-ink:#0d1216; --gold:#dcb968; --gold-ink:#16212b; --gold-texto:#dcb968;
+    --ok:#6fcf97; --erro:#ff8a80;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px rgba(0,0,0,.35);
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--paper); color:var(--ink); font-family:var(--sans);
+  line-height:1.55; -webkit-font-smoothing:antialiased;
+}
+img{max-width:100%; display:block}
+a{color:var(--teal)}
+h1,h2,h3{font-weight:800; letter-spacing:-.02em; line-height:1.15}
+.envolucro{max-width:1080px; margin:0 auto; padding:0 24px}
+section{padding:clamp(48px,8vw,96px) 0}
+
+/* idioma */
+html[data-l="en"] [lang="pt"]{display:none}
+html:not([data-l="en"]) [lang="en"]{display:none}
+.idioma{position:fixed; top:16px; right:16px; z-index:50; display:flex; gap:4px;
+  background:var(--paper-raised); border:1px solid var(--line); border-radius:999px; padding:4px; box-shadow:var(--shadow)}
+.idioma button{border:0; background:transparent; color:var(--ink-soft); font:inherit; font-weight:700; font-size:13px;
+  padding:6px 12px; border-radius:999px; cursor:pointer}
+.idioma button[aria-current="true"]{background:var(--teal); color:var(--teal-ink)}
+
+/* tag pills */
+.selo{display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:var(--ink-soft);
+  background:var(--paper-raised); border:1px solid var(--line); padding:6px 12px; border-radius:999px}
+.tags{display:flex; flex-wrap:wrap; gap:8px; margin:18px 0}
+
+.aviso-ficticio{display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--gold-texto);
+  background:color-mix(in srgb, var(--gold) 14%, transparent); border:1px solid var(--gold); padding:8px 14px; border-radius:12px}
+
+/* --- hero --- */
+.hero{padding-top:clamp(88px,12vw,120px)}
+.hero-grade{display:grid; grid-template-columns:1.1fr .9fr; gap:48px; align-items:center}
+.hero h1{font-size:clamp(40px,6vw,64px); margin:0 0 14px}
+.hero .lead{font-size:clamp(17px,2vw,19px); color:var(--ink-soft); max-width:46ch}
+.hero .meta{font-size:14px; color:var(--ink-faint); margin-top:18px}
+.fones-hero{position:relative; height:clamp(340px,42vw,460px)}
+.fone{position:absolute; width:clamp(150px,19vw,196px); border-radius:28px; background:#0b1216; padding:9px;
+  box-shadow:0 18px 40px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.18); border:1px solid rgba(0,0,0,.4)}
+.fone img{border-radius:19px; width:100%; display:block}
+.fone.a{left:6%; top:0; transform:rotate(-7deg); z-index:3}
+.fone.b{left:38%; top:8%; transform:rotate(2deg); z-index:2}
+.fone.c{left:66%; top:2%; transform:rotate(11deg); z-index:1}
+
+/* --- stats --- */
+.stats{background:var(--paper-raised); border-top:1px solid var(--line); border-bottom:1px solid var(--line)}
+.stats-grade{display:grid; grid-template-columns:repeat(5,1fr); gap:16px}
+.stat{text-align:center}
+.stat b{display:block; font-size:clamp(28px,3.4vw,38px); color:var(--teal)}
+.stat span{font-size:13px; color:var(--ink-soft)}
+
+/* --- antes/depois --- */
+.duas{display:grid; grid-template-columns:1fr 1fr; gap:28px}
+.cartao-lista{background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius); padding:28px; box-shadow:var(--shadow)}
+.cartao-lista h3{margin:0 0 16px; font-size:19px}
+.cartao-lista h3.ruim{color:var(--erro)}
+.cartao-lista h3.bom{color:var(--ok)}
+.cartao-lista ul{margin:0; padding:0; list-style:none}
+.cartao-lista li{padding:10px 0 10px 26px; position:relative; border-top:1px dashed var(--line); color:var(--ink-soft); font-size:14.5px}
+.cartao-lista li:first-child{border-top:none}
+.cartao-lista li::before{content:"×"; position:absolute; left:0; top:9px; font-weight:800; color:var(--erro)}
+.cartao-lista.bom li::before{content:"✓"; color:var(--ok)}
+
+/* --- carrossel --- */
+.carrossel-env{position:relative}
+.carrossel{display:flex; gap:20px; overflow-x:auto; scroll-snap-type:x mandatory; padding:8px 4px 20px;
+  scrollbar-width:none}
+.carrossel::-webkit-scrollbar{display:none}
+.carrossel figure{flex:0 0 auto; width:clamp(170px,22vw,220px); margin:0; scroll-snap-align:start}
+.carrossel .fone{position:static; transform:none; width:100%; margin:0 auto}
+.carrossel figcaption{text-align:center; font-size:13px; color:var(--ink-soft); margin-top:12px}
+.setas{display:flex; gap:8px; justify-content:center; margin-top:4px}
+.setas button{width:38px; height:38px; border-radius:50%; border:1px solid var(--line-strong); background:var(--paper-raised);
+  color:var(--ink); font-size:16px; cursor:pointer}
+.setas button:hover{background:var(--teal); color:var(--teal-ink); border-color:var(--teal)}
+
+/* --- relatório --- */
+.relatorio-grade{display:grid; grid-template-columns:1fr 1fr; gap:48px; align-items:center}
+.papel-fade{position:relative; border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow); border:1px solid var(--line)}
+.papel-fade img{width:100%}
+.papel-fade::after{content:""; position:absolute; left:0; right:0; bottom:0; height:40%;
+  background:linear-gradient(to bottom, transparent, var(--paper) 92%)}
+.mini-figuras{display:flex; gap:14px; margin-top:16px}
+.mini-figuras .fone{position:static; transform:none; width:48%}
+
+/* --- decisões --- */
+.decisoes-grade{display:grid; grid-template-columns:repeat(3,1fr); gap:20px}
+.decisao{background:var(--paper-raised); border:1px solid var(--line); border-radius:16px; padding:24px; box-shadow:var(--shadow)}
+.decisao .num{font-size:13px; font-weight:800; color:var(--gold-texto); letter-spacing:.08em}
+.decisao h3{font-size:16.5px; margin:8px 0 8px}
+.decisao p{font-size:14px; color:var(--ink-soft); margin:0}
+.decisao code{background:color-mix(in srgb, var(--teal) 12%, transparent); color:var(--teal); padding:1px 5px; border-radius:5px; font-size:12.5px}
+
+/* --- arquitetura --- */
+.arq-stack{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:28px}
+.arq-svg-env{background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius); padding:clamp(16px,3vw,32px); box-shadow:var(--shadow); overflow-x:auto}
+.arq-svg-env svg{min-width:760px; width:100%; height:auto}
+
+/* --- timeline --- */
+.linha-do-tempo{background:var(--teal); color:var(--teal-ink); border-radius:var(--radius)}
+.linha-do-tempo .envolucro{padding:clamp(32px,6vw,52px) 24px}
+.lt-grade{display:grid; grid-template-columns:repeat(5,1fr); gap:18px; margin-top:24px}
+.lt-passo{border-left:2px solid color-mix(in srgb, var(--teal-ink) 35%, transparent); padding-left:14px}
+.lt-passo b{display:block; font-size:13px; opacity:.85; margin-bottom:6px}
+.lt-passo p{margin:0; font-size:14px; line-height:1.4}
+
+/* --- encerramento --- */
+.fechamento{display:grid; grid-template-columns:1.1fr .9fr; gap:48px}
+.fechamento h3{font-size:18px; margin:0 0 10px}
+.fechamento p, .fechamento li{font-size:14.5px; color:var(--ink-soft)}
+.fechamento ul{padding-left:20px; margin:8px 0}
+.credito{display:flex; align-items:center; gap:10px; background:var(--paper-raised); border:1px solid var(--line);
+  border-radius:14px; padding:14px 16px; margin-top:16px; font-size:13.5px; color:var(--ink-soft)}
+
+footer{border-top:1px solid var(--line); padding:32px 0 56px; font-size:13.5px; color:var(--ink-faint)}
+.rodape-grade{display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px}
+
+@media (max-width:820px){
+  .hero-grade{grid-template-columns:1fr}
+  .fones-hero{margin-top:12px}
+  .stats-grade{grid-template-columns:repeat(3,1fr); row-gap:24px}
+  .decisoes-grade{grid-template-columns:1fr 1fr}
+  .relatorio-grade{grid-template-columns:1fr}
+  .fechamento{grid-template-columns:1fr}
+  .lt-grade{grid-template-columns:1fr 1fr}
+}
+@media (max-width:620px){
+  .duas{grid-template-columns:1fr}
+  .decisoes-grade{grid-template-columns:1fr}
+  .stats-grade{grid-template-columns:repeat(2,1fr)}
+  .lt-grade{grid-template-columns:1fr}
+  .fone.b, .fone.c{display:none}
+}
+</style>
+</head>
+<body>
+
+<div class="idioma" role="group" aria-label="Idioma / Language">
+  <button type="button" data-set-l="pt" aria-current="true">PT</button>
+  <button type="button" data-set-l="en">EN</button>
+</div>
+
+<!-- ===================== HERO ===================== -->
+<section class="hero">
+  <div class="envolucro">
+    <div class="hero-grade">
+      <div>
+        <span class="selo"><span lang="pt">Estudo de caso · projeto individual</span><span lang="en">Case study · solo project</span></span>
+        <h1>Infinity View</h1>
+        <p class="lead">
+          <span lang="pt">App PWA de vistoria de obras da Master Construtora: checklist offline-first em campo, painel de qualidade agregado e um módulo de gestão de obra (avanço físico, cronograma, orçamento, Curva S e produtividade da mão de obra), com RBAC real imposto no Postgres via Row Level Security.</span>
+          <span lang="en">A construction-inspection PWA built for Master Construtora: an offline-first field checklist, an aggregated quality dashboard, and a construction-management module (physical progress, schedule, budget, S-curve and labor productivity), with real RBAC enforced in Postgres through Row Level Security.</span>
+        </p>
+        <div class="tags">
+          <span class="selo">React 19</span>
+          <span class="selo">Vite</span>
+          <span class="selo">Supabase · Postgres</span>
+          <span class="selo">PWA offline-first</span>
+          <span class="selo">Row Level Security</span>
+          <span class="selo">Dexie · IndexedDB</span>
+        </div>
+        <p class="meta">
+          <span lang="pt">Desenvolvedor único · Estágio IV (Análise e Desenvolvimento de Sistemas) · set–out/2026 · em produção na Master Construtora</span>
+          <span lang="en">Solo developer · capstone internship project (Systems Analysis &amp; Development) · Sep–Oct 2026 · live in production at Master Construtora</span>
+        </p>
+        <p class="aviso-ficticio" style="margin-top:16px">
+          ⚠️ <span lang="pt">As telas abaixo usam dados fictícios gerados só pra este portfólio — nenhum dado real de obra ou de cliente aparece aqui.</span>
+          <span lang="en">The screens below use fictional data generated only for this portfolio — no real project or client data appears here.</span>
+        </p>
+      </div>
+      <div class="fones-hero" aria-hidden="true">
+        <div class="fone a"><img src="img/home.webp" alt=""></div>
+        <div class="fone b"><img src="img/painel.webp" alt=""></div>
+        <div class="fone c"><img src="img/checklist.webp" alt=""></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== STATS ===================== -->
+<section class="stats">
+  <div class="envolucro">
+    <div class="stats-grade">
+      <div class="stat"><b>41</b><span lang="pt">políticas de RLS</span><span lang="en">RLS policies</span></div>
+      <div class="stat"><b>25</b><span lang="pt">migrações de schema</span><span lang="en">schema migrations</span></div>
+      <div class="stat"><b>8</b><span lang="pt">views agregadas no Postgres</span><span lang="en">aggregated Postgres views</span></div>
+      <div class="stat"><b>100%</b><span lang="pt">checklist funciona offline</span><span lang="en">checklist works offline</span></div>
+      <div class="stat"><b>2</b><span lang="pt">papéis com RBAC real no banco</span><span lang="en">roles, real DB-level RBAC</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== PROBLEMA / SOLUÇÃO ===================== -->
+<section>
+  <div class="envolucro">
+    <h2 style="margin:0 0 28px"><span lang="pt">O problema que o app resolve</span><span lang="en">The problem it solves</span></h2>
+    <div class="duas">
+      <div class="cartao-lista">
+        <h3 class="ruim"><span lang="pt">Como era antes</span><span lang="en">Before</span></h3>
+        <ul>
+          <li><span lang="pt">Planilha e papel em campo, sem histórico centralizado</span><span lang="en">Spreadsheets and paper in the field, no centralized history</span></li>
+          <li><span lang="pt">Sem controle de quem lançou o quê, nem quando</span><span lang="en">No record of who logged what, or when</span></li>
+          <li><span lang="pt">Nenhuma visão consolidada do estado da obra</span><span lang="en">No consolidated view of the project's status</span></li>
+          <li><span lang="pt">Vistoria impossível sem sinal de internet</span><span lang="en">Inspection impossible without a signal</span></li>
+        </ul>
+      </div>
+      <div class="cartao-lista bom">
+        <h3 class="bom"><span lang="pt">Com o Infinity View</span><span lang="en">With Infinity View</span></h3>
+        <ul>
+          <li><span lang="pt">PWA instalável — tela cheia, ícone e cor da marca</span><span lang="en">Installable PWA — full screen, brand icon and color</span></li>
+          <li><span lang="pt">Checklist dinâmico por fase: nota, risco e foto por critério</span><span lang="en">Dynamic per-phase checklist: score, risk and photo per criterion</span></li>
+          <li><span lang="pt">Offline de verdade — grava local e sincroniza sozinho depois</span><span lang="en">Truly offline — saves locally and syncs on its own later</span></li>
+          <li><span lang="pt">Painel + gestão de obra: avanço, cronograma, orçamento, Curva S e RUP</span><span lang="en">Dashboard + project management: progress, schedule, budget, S-curve and RUP</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== CARROSSEL DE TELAS ===================== -->
+<section>
+  <div class="envolucro">
+    <h2 style="margin:0 0 8px"><span lang="pt">Telas</span><span lang="en">Screens</span></h2>
+    <p style="color:var(--ink-faint); font-size:14px; margin:0 0 20px">
+      <span lang="pt">Dados fictícios — veja o aviso na seção acima.</span>
+      <span lang="en">Fictional data — see the note above.</span>
+    </p>
+    <div class="carrossel-env">
+      <div class="carrossel" id="carrossel">
+        <figure>
+          <div class="fone"><img src="img/home.webp" alt="Tela inicial: nova avaliação"></div>
+          <figcaption><span lang="pt">Início — nova avaliação</span><span lang="en">Home — new inspection</span></figcaption>
+        </figure>
+        <figure>
+          <div class="fone"><img src="img/checklist.webp" alt="Checklist dinâmico por fase"></div>
+          <figcaption><span lang="pt">Checklist por fase</span><span lang="en">Per-phase checklist</span></figcaption>
+        </figure>
+        <figure>
+          <div class="fone"><img src="img/painel.webp" alt="Painel de qualidade"></div>
+          <figcaption><span lang="pt">Painel — qualidade agregada</span><span lang="en">Dashboard — aggregated quality</span></figcaption>
+        </figure>
+        <figure>
+          <div class="fone"><img src="img/painel-escuro.webp" alt="Painel em modo escuro"></div>
+          <figcaption><span lang="pt">Painel — modo escuro</span><span lang="en">Dashboard — dark mode</span></figcaption>
+        </figure>
+        <figure>
+          <div class="fone"><img src="img/producao-topo.webp" alt="Produção: avanço físico e cronograma"></div>
+          <figcaption><span lang="pt">Produção — avanço e cronograma</span><span lang="en">Production — progress &amp; schedule</span></figcaption>
+        </figure>
+        <figure>
+          <div class="fone"><img src="img/producao-curva-s.webp" alt="Gráfico de Curva S"></div>
+          <figcaption><span lang="pt">Curva S — previsto × realizado</span><span lang="en">S-curve — planned vs. actual</span></figcaption>
+        </figure>
+        <figure>
+          <div class="fone"><img src="img/producao-rup.webp" alt="Produtividade da mão de obra (RUP)"></div>
+          <figcaption><span lang="pt">Produtividade da mão de obra (RUP)</span><span lang="en">Labor productivity (RUP)</span></figcaption>
+        </figure>
+        <figure>
+          <div class="fone"><img src="img/equipe.webp" alt="Gestão de equipe"></div>
+          <figcaption><span lang="pt">Equipe — gestão de acesso</span><span lang="en">Team — access management</span></figcaption>
+        </figure>
+      </div>
+      <div class="setas">
+        <button type="button" id="seta-esq" aria-label="anterior">←</button>
+        <button type="button" id="seta-dir" aria-label="próximo">→</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== RELATÓRIO / HISTÓRICO ===================== -->
+<section>
+  <div class="envolucro">
+    <div class="relatorio-grade">
+      <div>
+        <div class="papel-fade">
+          <img src="img/historico-expandido.webp" alt="Histórico com filtro e detalhe de lançamento">
+        </div>
+      </div>
+      <div>
+        <h2 style="margin:0 0 14px"><span lang="pt">Histórico com exportação</span><span lang="en">History with export</span></h2>
+        <p>
+          <span lang="pt">O módulo Histórico filtra por fase, período e texto livre, mostra as fotos de cada lançamento e exporta tudo em CSV pra quem precisa cruzar com outra ferramenta (planilha, BI). Admin ainda consegue excluir um lançamento incorreto — hoje é <code>DELETE</code> físico, uma das coisas que ficou de fora de propósito nesta fase (ver "próximos passos").</span>
+          <span lang="en">The History module filters by phase, date range and free text, shows each entry's photos, and exports everything as CSV for cross-referencing in another tool (spreadsheet, BI). An admin can still delete an incorrect entry — today that's a physical <code>DELETE</code>, one of the things left out on purpose at this stage (see "what's next").</span>
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== DECISÕES TÉCNICAS ===================== -->
+<section>
+  <div class="envolucro">
+    <h2 style="margin:0 0 8px"><span lang="pt">6 decisões técnicas</span><span lang="en">6 technical decisions</span></h2>
+    <p style="color:var(--ink-faint); font-size:14px; margin:0 0 24px">
+      <span lang="pt">O que eu escolheria explicar numa entrevista técnica.</span>
+      <span lang="en">What I'd choose to walk through in a technical interview.</span>
+    </p>
+    <div class="decisoes-grade">
+      <div class="decisao">
+        <div class="num">01</div>
+        <h3><span lang="pt">Offline-first de verdade</span><span lang="en">Truly offline-first</span></h3>
+        <p><span lang="pt">Salvar no checklist grava primeiro no IndexedDB do aparelho (<code>Dexie</code>) — nunca depende de rede. Uma fila de sincronização própria sobe tudo pro Postgres assim que a conexão volta, com upsert idempotente: nunca duplica.</span>
+        <span lang="en">Saving a checklist entry writes to the device's IndexedDB (<code>Dexie</code>) first — it never depends on the network. A custom sync queue pushes everything to Postgres once connectivity returns, using an idempotent upsert so nothing is ever duplicated.</span></p>
+      </div>
+      <div class="decisao">
+        <div class="num">02</div>
+        <h3><span lang="pt">RLS como RBAC de verdade</span><span lang="en">RLS as real RBAC</span></h3>
+        <p><span lang="pt">Admin e vistoriador têm permissões diferentes impostas pelo Postgres via Row Level Security — não é só um botão escondido na tela. Nem um cliente HTTP arbitrário com a chave publishable escapa do isolamento por tenant.</span>
+        <span lang="en">Admin and inspector have different permissions enforced by Postgres through Row Level Security — not just a hidden button in the UI. Not even an arbitrary HTTP client with the publishable key can escape tenant isolation.</span></p>
+      </div>
+      <div class="decisao">
+        <div class="num">03</div>
+        <h3><span lang="pt">Função isolada em schema próprio</span><span lang="en">Isolated function, own schema</span></h3>
+        <p><span lang="pt">As políticas de RLS chamam uma função <code>SECURITY DEFINER</code> num schema separado (<code>rls_utils</code>), não exposto pela API — evita recursão de política e exposição acidental como endpoint REST.</span>
+        <span lang="en">RLS policies call a <code>SECURITY DEFINER</code> function kept in a separate schema (<code>rls_utils</code>) that the API doesn't expose — this avoids both policy recursion and the function accidentally becoming a public REST endpoint.</span></p>
+      </div>
+      <div class="decisao">
+        <div class="num">04</div>
+        <h3><span lang="pt">Views agregadas no banco</span><span lang="en">Aggregation lives in the database</span></h3>
+        <p><span lang="pt">Painel, Curva S e RUP leem de views (<code>vw_kpi_*</code>, <code>vw_curva_s_realizado</code>, <code>vw_produtividade_fase</code>) com <code>security_invoker = true</code> — herdam o RLS das tabelas de baixo sem duplicar nenhuma política.</span>
+        <span lang="en">The dashboard, S-curve and RUP all read from views (<code>vw_kpi_*</code>, <code>vw_curva_s_realizado</code>, <code>vw_produtividade_fase</code>) with <code>security_invoker = true</code> — they inherit RLS from the underlying tables without duplicating a single policy.</span></p>
+      </div>
+      <div class="decisao">
+        <div class="num">05</div>
+        <h3><span lang="pt">Métricas sem digitar duas vezes</span><span lang="en">Metrics without double entry</span></h3>
+        <p><span lang="pt">Avanço físico e Curva S nascem do que já existia em <code>avaliacoes</code> — nenhuma tela nova. Só orçamento e produtividade (RUP) pedem lançamento manual, porque são dados que a vistoria não gera sozinha.</span>
+        <span lang="en">Physical progress and the S-curve are derived entirely from data already in <code>avaliacoes</code> — no new screen. Only budget and labor productivity (RUP) need a manual entry, since that data doesn't come from the inspection itself.</span></p>
+      </div>
+      <div class="decisao">
+        <div class="num">06</div>
+        <h3><span lang="pt">Auditoria contínua</span><span lang="en">Continuous auditing</span></h3>
+        <p><span lang="pt">Cada mudança de schema passa pelos <em>advisors</em> de segurança e performance do Supabase antes de ser considerada pronta. O único alerta aberto hoje está documentado, não ignorado (checagem de senha vazada, exclusiva do plano Pro).</span>
+        <span lang="en">Every schema change is checked against Supabase's security and performance advisors before being called done. The one open alert today is documented, not ignored (leaked-password checking, a Pro-only feature).</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== ARQUITETURA ===================== -->
+<section>
+  <div class="envolucro">
+    <h2 style="margin:0 0 16px"><span lang="pt">Arquitetura</span><span lang="en">Architecture</span></h2>
+    <div class="arq-stack">
+      <span class="selo">React 19 + Vite + React Router</span>
+      <span class="selo">Dexie / IndexedDB</span>
+      <span class="selo">Supabase Auth</span>
+      <span class="selo">Postgres 15 + RLS</span>
+      <span class="selo">Supabase Storage (signed URLs)</span>
+      <span class="selo">vite-plugin-pwa</span>
+      <span class="selo">Netlify</span>
+    </div>
+    <div class="arq-svg-env">
+      <svg viewBox="0 0 1150 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagrama de arquitetura">
+        <defs>
+          <marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill="var(--ink-faint)"></path>
+          </marker>
+        </defs>
+        <style>
+          .no{fill:var(--paper-raised); stroke:var(--line-strong); stroke-width:1.5}
+          .no-marca{fill:var(--teal); stroke:var(--teal)}
+          .rotulo{fill:var(--ink); font-size:14px; font-family:inherit; font-weight:700}
+          .rotulo-marca{fill:var(--teal-ink); font-size:14px; font-family:inherit; font-weight:700}
+          .sub{fill:var(--ink-faint); font-size:11.5px; font-family:inherit;
+            paint-order:stroke; stroke:var(--paper-raised); stroke-width:6px; stroke-linejoin:round}
+          .linha{stroke:var(--ink-faint); stroke-width:1.5; fill:none; marker-end:url(#seta)}
+          .linha-tracejada{stroke:var(--ink-faint); stroke-width:1.5; fill:none; stroke-dasharray:5 4; marker-end:url(#seta)}
+          .linha-pontilhada{stroke:var(--ink-faint); stroke-width:1.2; fill:none; stroke-dasharray:1.5 4; marker-end:url(#seta)}
+        </style>
+
+        <!-- nós -->
+        <rect class="no" x="360" y="20" width="200" height="56" rx="12"></rect>
+        <text class="rotulo" x="460" y="53" text-anchor="middle">Storage (fotos)</text>
+
+        <rect class="no" x="680" y="20" width="200" height="56" rx="12"></rect>
+        <text class="rotulo" x="780" y="53" text-anchor="middle">IndexedDB local</text>
+
+        <rect class="no no-marca" x="40" y="160" width="190" height="70" rx="14"></rect>
+        <text class="rotulo-marca" x="135" y="190" text-anchor="middle">App React (PWA)</text>
+        <text x="135" y="208" text-anchor="middle" fill="var(--teal-ink)" opacity=".85" font-size="11.5px" font-family="inherit">campo · instalável</text>
+
+        <rect class="no" x="680" y="160" width="200" height="64" rx="12"></rect>
+        <text class="rotulo" x="780" y="197" text-anchor="middle">Postgres + RLS</text>
+
+        <rect class="no" x="960" y="160" width="150" height="64" rx="12"></rect>
+        <text class="rotulo" x="1035" y="188" text-anchor="middle" style="font-size:12.5px">Painel /</text>
+        <text class="rotulo" x="1035" y="204" text-anchor="middle" style="font-size:12.5px">Produção</text>
+
+        <rect class="no" x="360" y="304" width="200" height="56" rx="12"></rect>
+        <text class="rotulo" x="460" y="337" text-anchor="middle">Supabase Auth</text>
+
+        <!-- 1. app -> indexeddb -->
+        <path class="linha" d="M230 178 L672 68"></path>
+        <text class="sub" x="300" y="128">1. salva sempre</text>
+
+        <!-- 2. indexeddb -> postgres (sincroniza quando há rede) -->
+        <path class="linha-tracejada" d="M780 76 L780 156"></path>
+        <text class="sub" x="792" y="108">2. sincroniza</text>
+        <text class="sub" x="792" y="122">quando há rede</text>
+
+        <!-- 3. app -> storage -->
+        <path class="linha" d="M230 198 L452 72"></path>
+        <text class="sub" x="248" y="150">upload / signed URL</text>
+
+        <!-- 4. app -> auth -->
+        <path class="linha" d="M230 220 L364 306"></path>
+        <text class="sub" x="236" y="270">signInWithPassword</text>
+
+        <!-- 5. auth -> postgres (auth.uid() em cada política) -->
+        <path class="linha-pontilhada" d="M560 318 L690 222"></path>
+        <text class="sub" x="586" y="278" font-style="italic">auth.uid()</text>
+
+        <!-- 6. postgres -> painel/produção -->
+        <path class="linha" d="M880 192 L954 192"></path>
+        <text class="sub" x="917" y="178" text-anchor="middle" style="font-size:10.5px">views</text>
+      </svg>
+    </div>
+    <p style="color:var(--ink-faint); font-size:13.5px; margin-top:14px">
+      <span lang="pt">Não há back-end próprio: o front-end fala direto com o Supabase. Toda regra de negócio sensível vive como política SQL no Postgres — a única "camada extra" é local, no próprio aparelho (fila de sincronização).</span>
+      <span lang="en">There's no custom backend: the front-end talks directly to Supabase. Every sensitive business rule lives as a SQL policy in Postgres — the only "extra layer" is local, on the device itself (the sync queue).</span>
+    </p>
+  </div>
+</section>
+
+<!-- ===================== TIMELINE ===================== -->
+<section>
+  <div class="envolucro">
+    <div class="linha-do-tempo">
+      <div class="envolucro">
+        <h2 style="margin:0; color:inherit"><span lang="pt">Como o projeto evoluiu</span><span lang="en">How the project evolved</span></h2>
+        <div class="lt-grade">
+          <div class="lt-passo">
+            <b>01/09</b>
+            <p><span lang="pt">Modelagem inicial do banco — RLS desde o primeiro commit</span><span lang="en">Initial data model — RLS from the very first commit</span></p>
+          </div>
+          <div class="lt-passo">
+            <b>09–10/09</b>
+            <p><span lang="pt">Identidade visual da Master, RBAC e Painel de qualidade</span><span lang="en">Master's visual identity, RBAC and quality dashboard</span></p>
+          </div>
+          <div class="lt-passo">
+            <b>17/09</b>
+            <p><span lang="pt">Offline-first de verdade + roteamento real (React Router)</span><span lang="en">Truly offline-first + real routing (React Router)</span></p>
+          </div>
+          <div class="lt-passo">
+            <b>21–22/09</b>
+            <p><span lang="pt">Módulo de Produção: avanço físico, cronograma e Curva S</span><span lang="en">Production module: physical progress, schedule and S-curve</span></p>
+          </div>
+          <div class="lt-passo">
+            <b>05/10</b>
+            <p><span lang="pt">Produtividade da mão de obra (RUP), via Mattos (2010) e Souza (2006)</span><span lang="en">Labor productivity (RUP), based on Mattos (2010) and Souza (2006)</span></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== ENCERRAMENTO ===================== -->
+<section>
+  <div class="envolucro">
+    <div class="fechamento">
+      <div>
+        <h3><span lang="pt">Como foi feito</span><span lang="en">How it was built</span></h3>
+        <p>
+          <span lang="pt">Esse projeto nasceu junto com o Estágio IV e foi construído em conversa com o Claude (Anthropic) como par técnico — não só gerando código, mas discutindo modelagem de dados, políticas de RLS, os dois livros de referência da produtividade (Mattos, 2010; Souza, 2006) e os relatórios técnicos do estágio. Cada mudança de schema passou por uma auditoria de segurança/performance antes de ser considerada pronta.</span>
+          <span lang="en">This project grew alongside my capstone internship and was built in conversation with Claude (Anthropic) as a technical pair — not just generating code, but discussing data modeling, RLS policies, the two reference books on labor productivity (Mattos, 2010; Souza, 2006), and the internship's technical reports. Every schema change went through a security/performance audit before being called done.</span>
+        </p>
+        <div class="credito">🤖 <span lang="pt">Construído com apoio do Claude (Anthropic) como par de desenvolvimento.</span><span lang="en">Built with Claude (Anthropic) as a development pair.</span></div>
+      </div>
+      <div>
+        <h3><span lang="pt">Próximos passos</span><span lang="en">What's next</span></h3>
+        <ul>
+          <li><span lang="pt">Soft delete com trilha de autoria no Histórico (hoje é <code>DELETE</code> físico)</span><span lang="en">Soft delete with an authorship trail in History (today it's a physical <code>DELETE</code>)</span></li>
+          <li><span lang="pt">Múltiplos empreendimentos por conta (hoje é um <code>empreendimento_id</code> por perfil)</span><span lang="en">Multiple projects per account (today it's one <code>empreendimento_id</code> per profile)</span></li>
+          <li><span lang="pt">RUP estratificada (RUPof/RUPdir/RUPglob) e lançamento por serviço</span><span lang="en">Stratified RUP (RUPof/RUPdir/RUPglob) and per-service entries</span></li>
+          <li><span lang="pt">Diário de obra (RDO) e nota fiscal anexada ao lançamento de despesa</span><span lang="en">Site daily log (RDO) and an invoice attached to each expense entry</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="envolucro rodape-grade">
+    <span>
+      <span lang="pt">Código-fonte privado — é o sistema em produção da Master Construtora. Esta página é só o estudo de caso.</span>
+      <span lang="en">Source code is private — this is Master Construtora's production system. This page is only the case study.</span>
+    </span>
+    <span>
+      <span lang="pt">Feito por Enio</span><span lang="en">Made by Enio</span>
+      · <a href="https://eniocarlossoilook34-netizen.github.io/fragmento-portfolio/">Fragmento ↗</a>
+    </span>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var html = document.documentElement;
+  function set(l){
+    html.setAttribute('data-l', l);
+    document.querySelectorAll('.idioma button').forEach(function(b){
+      b.setAttribute('aria-current', b.dataset.setL === l ? 'true' : 'false');
+    });
+    try { localStorage.setItem('iv-lang', l); } catch(e){}
+  }
+  document.querySelectorAll('.idioma button').forEach(function(b){
+    b.addEventListener('click', function(){ set(b.dataset.setL); });
+  });
+  var inicial = 'pt';
+  if (location.hash.replace('#','') === 'en') inicial = 'en';
+  set(inicial);
+
+  var carrossel = document.getElementById('carrossel');
+  var passo = function(){ return (carrossel.querySelector('figure')||{offsetWidth:220}).offsetWidth + 20; };
+  document.getElementById('seta-esq').addEventListener('click', function(){ carrossel.scrollBy({left:-passo(), behavior:'smooth'}); });
+  document.getElementById('seta-dir').addEventListener('click', function(){ carrossel.scrollBy({left:passo(), behavior:'smooth'}); });
+  carrossel.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowRight') carrossel.scrollBy({left:passo(), behavior:'smooth'});
+    if (e.key === 'ArrowLeft') carrossel.scrollBy({left:-passo(), behavior:'smooth'});
+  });
+})();
+</script>
+
+</body>
+</html>
