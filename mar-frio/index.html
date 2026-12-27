@@ -1,180 +1,18 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mar frio: ROM hidrodinâmico de um navio em ondas</title>
-<meta name="description" content="Visualização 3D interativa de um navio em mar turbulento. Ondas de Gerstner com espectro JONSWAP e um modelo de ordem reduzida para heave, pitch e roll.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mar frio mudou de endereço</title>
+<link rel="canonical" href="https://eniocarlossoilook34-netizen.github.io/mar-frio/">
 <meta property="og:title" content="Mar frio: ROM hidrodinâmico de um navio em ondas">
-<meta property="og:description" content="Ondas de Gerstner, espectro JONSWAP e resposta do navio em tempo real no navegador.">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://eniocarlossoilook34-netizen.github.io/infinity-view-portfolio/mar-frio/">
-<meta property="og:image" content="https://eniocarlossoilook34-netizen.github.io/infinity-view-portfolio/mar-frio/previa.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Cargueiro vermelho em mar agitado, com montanhas nevadas ao fundo">
+<meta property="og:url" content="https://eniocarlossoilook34-netizen.github.io/mar-frio/">
+<meta property="og:image" content="https://eniocarlossoilook34-netizen.github.io/mar-frio/previa.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0f1c22">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f1c22'/%3E%3Cpath d='M4 14h24l-4 8H8z' fill='%23e0653a'/%3E%3Cpath d='M3 25q4-3 8 0t9 0 9 0' fill='none' stroke='%23a9d8e0' stroke-width='2'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./src/styles.css">
-<script src="./src/boot.js"></script>
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-} }
-</script>
+<meta http-equiv="refresh" content="0; url=https://eniocarlossoilook34-netizen.github.io/mar-frio/">
+<style>body{font:18px/1.5 system-ui,sans-serif;margin:15vh auto;max-width:32rem;padding:0 1.5rem;background:#101c22;color:#e8eef0}a{color:#f0854f}</style>
 </head>
 <body>
-<canvas id="cena" tabindex="0" aria-label="Cena 3D: navio navegando entre montanhas nevadas. Arraste para girar a câmera."></canvas>
-
-<header class="topo">
-  <div class="titulo">
-    <h1>Mar frio</h1>
-    <p>Navio em ondas, modelo de ordem reduzida (ROM)</p>
-  </div>
-  <div class="acoes">
-    <button type="button" data-abre="dlg-cfd">Comparar com CFD</button>
-    <button type="button" data-abre="dlg-modelo">Sobre o modelo</button>
-  </div>
-</header>
-
-<main class="paineis">
-  <section class="painel" id="p-mar" aria-label="Mar e navio">
-    <button type="button" class="painel-topo" aria-expanded="true" aria-controls="c-mar">Mar e navio</button>
-    <div class="painel-corpo" id="c-mar">
-      <label class="campo"><span>Vento U10</span><output></output>
-        <input type="range" id="U10" min="4" max="28" step="0.5"></label>
-      <label class="campo"><span>Fetch</span><output></output>
-        <input type="range" id="fetchKm" min="5" max="400" step="5"></label>
-      <label class="marca"><input type="checkbox" id="auto"> Calcular Hs e Tp pelo vento (JONSWAP)</label>
-      <label class="campo"><span>Altura significativa Hs</span><output></output>
-        <input type="range" id="Hs" min="0.2" max="8" step="0.1"></label>
-      <label class="campo"><span>Período de pico Tp</span><output></output>
-        <input type="range" id="Tp" min="3" max="15" step="0.1"></label>
-      <label class="campo"><span>Direção do mar</span><output></output>
-        <input type="range" id="dirDeg" min="0" max="355" step="5"></label>
-      <label class="campo"><span>Componentes de onda</span><output></output>
-        <input type="range" id="count" min="4" max="8" step="1"></label>
-      <label class="campo"><span>Velocidade comandada</span><output></output>
-        <input type="range" id="speed" min="0" max="18" step="0.5"></label>
-      <p class="aviso" id="aviso-mar" role="status" hidden></p>
-      <button type="button" class="secundario" id="restaurar">Restaurar valores</button>
-    </div>
-  </section>
-
-  <section class="painel" id="p-inst" aria-label="Instrumentos">
-    <button type="button" class="painel-topo" aria-expanded="true" aria-controls="c-inst">Instrumentos</button>
-    <div class="painel-corpo" id="c-inst">
-      <div class="atitude">
-        <figure>
-          <svg viewBox="0 0 120 64" aria-hidden="true">
-            <g id="g-pitch"><path class="casco" d="M14 30h78l16-7-9 20H18z"/><path class="casa" d="M20 30V18h20v12z"/></g>
-            <path class="agua" d="M2 36h116"/>
-          </svg>
-          <figcaption><i class="cor-pitch"></i>Pitch <b id="m-pitch"></b></figcaption>
-        </figure>
-        <figure>
-          <svg viewBox="0 0 120 64" aria-hidden="true">
-            <g id="g-roll"><path class="casco" d="M40 24h40v18q0 7-8 7H48q-8 0-8-7z"/><path class="casa" d="M47 24V9h26v15z"/></g>
-            <path class="agua" d="M2 36h116"/>
-          </svg>
-          <figcaption><i class="cor-roll"></i>Roll <b id="m-roll"></b></figcaption>
-        </figure>
-      </div>
-      <canvas id="historico" role="img" aria-label="Histórico de pitch e roll nos últimos 40 segundos"></canvas>
-      <dl class="medidas">
-        <div><dt>Velocidade estimada</dt><dd id="m-v"></dd></div>
-        <div><dt>Froude (Fr)</dt><dd id="m-fr"></dd></div>
-        <div><dt>Heave</dt><dd id="m-heave"></dd></div>
-        <div><dt>Período de encontro</dt><dd id="m-te"></dd></div>
-      </dl>
-      <h2>Variação do empuxo por sonda</h2>
-      <dl class="sondas" id="sondas"></dl>
-      <p class="nota">Modelo reduzido (ROM), massa-mola-amortecedor com 3 graus de liberdade. Não é Navier-Stokes 3D em tempo real.</p>
-    </div>
-  </section>
-</main>
-
-<nav class="barra" aria-label="Visualização">
-  <div class="legenda" id="legenda" hidden>
-    <span id="leg-titulo"></span>
-    <span class="leg-barra"><span id="leg-min"></span><i id="leg-rampa"></i><span id="leg-max"></span></span>
-  </div>
-  <div class="grupo" role="group" aria-label="Modo de cor da água" id="modos">
-    <button type="button" data-modo="0" aria-pressed="true">Realista</button>
-    <button type="button" data-modo="1" aria-pressed="false">Altura</button>
-    <button type="button" data-modo="2" aria-pressed="false">Inclinação</button>
-    <button type="button" data-modo="3" aria-pressed="false">Vel. orbital</button>
-  </div>
-  <div class="grupo" role="group" aria-label="Câmera" id="cameras">
-    <button type="button" data-cam="geral">Geral</button>
-    <button type="button" data-cam="proa">Proa</button>
-    <button type="button" data-cam="traves">Través</button>
-    <button type="button" data-cam="passadico">Passadiço</button>
-    <button type="button" data-cam="esteira">Esteira</button>
-  </div>
-  <button type="button" id="pausa" class="pausa">Pausar</button>
-</nav>
-
-<dialog id="dlg-cfd" aria-labelledby="t-cfd">
-  <div class="dlg-topo"><h2 id="t-cfd">Comparar com CFD</h2><button type="button" data-fecha>Fechar</button></div>
-  <p>Carregue resultados pré-calculados em JSON ou CSV e compare com os modelos analíticos da página. O arquivo é lido só no seu navegador.</p>
-  <div class="arquivo">
-    <label class="botao">Abrir arquivo<input type="file" id="arq" accept=".json,.csv,application/json,text/csv"></label>
-    <button type="button" id="arq-exemplo">Usar exemplo sintético</button>
-    <button type="button" id="arq-limpar" hidden>Remover dados</button>
-  </div>
-  <p id="arq-status" class="status" role="status"></p>
-  <div class="chaves" id="chaves"><span><i class="modelo"></i>Modelo analítico</span><span id="chave-dados" hidden><i class="dados"></i>Arquivo</span></div>
-  <h3>Pressão no casco, Cp</h3>
-  <p class="legenda-graf" id="cp-info"></p>
-  <div class="grafico" id="g-cp"></div>
-  <h3>Perfil da esteira na linha de centro, η/L</h3>
-  <p class="legenda-graf" id="wake-info"></p>
-  <div class="grafico" id="g-wake"></div>
-  <details><summary>Ver valores em tabela</summary><div class="tabela" id="tabela"></div></details>
-  <fieldset class="grupo pintar"><legend>Pintar o casco pelo Cp</legend>
-    <label><input type="radio" name="pintar" value="nao" checked> Não</label>
-    <label><input type="radio" name="pintar" value="modelo"> Modelo</label>
-    <label><input type="radio" name="pintar" value="dados" disabled> Arquivo</label>
-  </fieldset>
-  <p><a href="./data/exemplo-sintetico.json" download>Baixar modelo JSON</a> · <a href="./data/exemplo-sintetico.csv" download>Baixar modelo CSV</a></p>
-</dialog>
-
-<dialog id="dlg-modelo" aria-labelledby="t-modelo">
-  <div class="dlg-topo"><h2 id="t-modelo">Sobre o modelo</h2><button type="button" data-fecha>Fechar</button></div>
-  <p>Esta página é um modelo de ordem reduzida (ROM) com visualização em tempo real. Ela não resolve Navier-Stokes nem substitui um cálculo de CFD ou de seakeeping de projeto. Serve para explorar tendências e comparar com dados pré-calculados.</p>
-  <h3>Mar</h3>
-  <p class="eq">X = x₀ − Σ aᵢ Dᵢ sen θᵢ<br>η = Σ aᵢ cos θᵢ<br>ω² = g·k</p>
-  <p>De 4 a 8 ondas de Gerstner em águas profundas. As amplitudes vêm do espectro JONSWAP e preservam a energia: Σ aᵢ²/2 = Hs²/16. Hs e Tp podem sair do vento e do fetch ou ser definidos à mão. CPU e GPU usam a mesma formulação e os mesmos coeficientes.</p>
-  <p>A espuma aparece onde o jacobiano da superfície fica abaixo de um limiar, ajustado à cobertura empírica de Monahan e O’Muircheartaigh (1980).</p>
-  <h3>Navio</h3>
-  <p class="eq">(m + A)·q″ = c·(q<sub>onda</sub> − q) + b·(q<sub>onda</sub>′ − q′) + A·q<sub>onda</sub>″</p>
-  <p>Quatro sondas (proa, popa, bombordo, boreste) leem a superfície e geram heave, pitch e roll. A leitura é filtrada pelo tamanho do casco e pelo calado, porque ondas curtas quase não movem um navio de 90 m. A velocidade vem de um balanço entre empuxo, atrito ITTC-57 e resistência adicional STAWAVE-1.</p>
-  <h3>O que fica de fora</h3>
-  <ul>
-    <li>Turbulência, viscosidade local, quebra de onda e água no convés.</li>
-    <li>Difração, memória do fluido, surge, sway e yaw.</li>
-    <li>Massas adicionais e amortecimentos dependentes da frequência: aqui são constantes típicas.</li>
-    <li>Efeito do navio sobre o mar: a esteira de Kelvin, a onda de proa e a espuma do casco são só visuais.</li>
-  </ul>
-  <p>O navio é fictício: L = 90 m, B = 15 m, T = 5 m, Cb = 0,70, GM = 1,0 m. O modelo não foi validado contra ensaios. Os testes automáticos verificam a implementação, como derivadas, energia do espectro e limite de onda longa.</p>
-</dialog>
-
-<div id="fallback" hidden>
-  <div>
-    <h2>A cena 3D não abriu</h2>
-    <p id="fallback-motivo"></p>
-    <p>Você ainda pode ler como o modelo funciona.</p>
-    <button type="button" data-abre="dlg-modelo">Sobre o modelo</button>
-  </div>
-</div>
-<noscript><div class="sem-js">Esta página precisa de JavaScript para mostrar a simulação 3D do navio.</div></noscript>
-
-<script type="module" src="./src/main.js" onerror="mostrarFallback('Não foi possível baixar um dos arquivos da página, como o Three.js. Verifique a conexão e recarregue.')"></script>
+<p>O Mar frio mudou de endereço. <a href="https://eniocarlossoilook34-netizen.github.io/mar-frio/">Abrir a nova página</a></p>
 </body>
 </html>
