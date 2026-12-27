@@ -178,7 +178,7 @@ export class Spray {
         void main() {
           vec4 mv = viewMatrix * vec4(position, 1.0);
           vA = clamp(life, 0.0, 1.0);
-          gl_PointSize = clamp(uScale * (0.35 + 1.1 * (1.0 - vA)) / max(-mv.z, 1.0), 1.0, 46.0);
+          gl_PointSize = clamp(uScale * (0.35 + 1.1 * (1.0 - vA)) / max(-mv.z, 1.0), 1.0, 20.0);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `

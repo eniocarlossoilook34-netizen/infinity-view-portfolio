@@ -79,7 +79,7 @@ ${NOISE_GLSL}
 void main() {
   // Relevo fino: gradiente de ruído em três escalas perturba a normal da malha.
   // A altura entra na coordenada para a textura não esticar nas faces íngremes.
-  vec2 q = vPos.xz + vPos.y * vec2(0.83, -0.67);
+  vec2 q = vPos.xz + vPos.y * vec2(0.45, 0.75 * clamp(vPos.z / 400.0, -1.0, 1.0));
   vec2 g = noised(q * 0.009).yz * 0.30 + noised(q * 0.023 + 4.0).yz * 0.28
          + noised(q * 0.061 + 9.0).yz * 0.24 * exp(-vDist / 4000.0) + noised(q * 0.17).yz * 0.18 * exp(-vDist / 1500.0);
   vec3 n = normalize(vN + vec3(-g.x, 0.0, -g.y));
@@ -183,7 +183,7 @@ vec4 shipHit(vec3 ro, vec3 rd) {
   vec3 o = (uShipInv * vec4(ro, 1.0)).xyz, d = mat3(uShipInv) * rd + 1e-5;
   float best = 1e9; vec3 col = vec3(0.0);
   float t = box(o, d, vec3(-4.0, 1.5, 0.0), vec3(38.0, 3.6, 6.6));
-  if (t >= 0.0) { best = t; col = (o + d * t).y < 0.5 ? vec3(0.05, 0.02, 0.018) : vec3(0.42, 0.075, 0.025); }
+  if (t >= 0.0) { best = t; col = (o + d * t).y < 0.5 ? vec3(0.05, 0.02, 0.018) : vec3(0.40, 0.085, 0.035); }
   t = box(o, d, vec3(32.0, 3.0, 0.0), vec3(9.0, 4.2, 3.4));
   if (t >= 0.0 && t < best) { best = t; col = vec3(0.42, 0.075, 0.025); }
   t = box(o, d, vec3(-25.0, 11.0, 0.0), vec3(9.0, 7.5, 5.6));

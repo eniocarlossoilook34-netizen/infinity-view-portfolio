@@ -47,17 +47,21 @@ function start() {
   });
   const cubeCam = new THREE.CubeCamera(1, 16000, cubeRT);
   cubeCam.position.set(0, 14, 0);
+  // Mar escuro provisório: sem ele, a parte de baixo do navio receberia luz de céu.
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(9000, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#2b4a54', fog: false }));
+  scene.add(floor);
   cubeCam.update(renderer, scene);
+  scene.remove(floor); floor.geometry.dispose(); floor.material.dispose();
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromCubemap(cubeRT.texture).texture;
-  scene.environmentIntensity = 1.1;
+  scene.environmentIntensity = 1.35;
   pmrem.dispose();
 
   const ocean = new Ocean(DEFAULTS);
   const ship = new Ship();
   const water = createWater(ocean, cubeRT.texture, lowPower);
   const U = water.material.uniforms;
-  const shipView = createShip();
+  const shipView = createShip({ lowPower });
   const snow = createSnow(lowPower ? 700 : 1600);
   const spray = new Spray(lowPower ? 350 : 700);
   scene.add(water, shipView.group, snow, spray.points);
@@ -81,7 +85,7 @@ function start() {
     geral: [[96, 22, 98], [6, 6, 0]],
     proa: [[104, 7, 25], [18, 7, 0]],
     traves: [[-4, 10, 132], [0, 8, 0]],
-    passadico: [[-14.5, 18, -5.5], [34, 8, -1]],
+    passadico: [[-14.8, 18.5, 1.5], [34, 8.5, 0]],
     esteira: [[-118, 74, 48], [-26, 0, 0]],
   };
   let tween = null, lift = 0;
@@ -377,6 +381,7 @@ function start() {
     snowOff.z += wind.y * W * 0.6 * dt;
     snowOff.y -= 1.6 * dt;
 
+    shipView.update(dt);
     const g = shipView.group;
     g.position.y = ship.heave;
     g.rotation.set(ship.roll, 0, ship.pitch);

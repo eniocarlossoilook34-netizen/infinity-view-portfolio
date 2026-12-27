@@ -86,7 +86,7 @@ src/shipModel.js      dinâmica e resistência do navio
 src/cfdData.js        leitura de JSON/CSV e modelos analíticos
 src/shaders.js        água, céu e montanhas
 src/environment.js    malhas do ambiente, neve e borrifo
-src/shipMesh.js       geometria do navio
+src/shipMesh.js       navio procedural: casco, superestrutura, convés e texturas
 src/charts.js         gráficos
 src/boot.js           diálogos e fallback sem WebGL
 tests/                testes numéricos
