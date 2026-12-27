@@ -122,6 +122,7 @@ export function createWater(ocean, envTexture, lowPower) {
     uMode: { value: 0 }, uRange: { value: new THREE.Vector2(-1, 1) },
     uRamp: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
     uEnv: { value: envTexture }, uShipInv: { value: new THREE.Matrix4() },
+    uMirror: { value: null }, uMirrorVP: { value: new THREE.Matrix4() }, uContact: { value: null }, uBow: { value: 1 },
   };
   const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms, vertexShader: S.WATER_VERT, fragmentShader: S.WATER_FRAG, side: THREE.DoubleSide,

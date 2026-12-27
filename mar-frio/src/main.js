@@ -5,6 +5,7 @@ import { Ocean } from './oceanModel.js';
 import { Ship } from './shipModel.js';
 import { createSky, createMountains, createWater, createSnow, Spray, SUN, HORIZON, FOG_DENSITY } from './environment.js';
 import { createShip, rimY } from './shipMesh.js';
+import { HullContact, ShipMirror } from './contact.js';
 import { analyticCp, analyticWake, parseDataset, interp, rmse, MAX_FILE_BYTES } from './cfdData.js';
 import { compareChart, History, fmt } from './charts.js';
 
@@ -39,7 +40,8 @@ function start() {
   const camera = new THREE.PerspectiveCamera(42, 1, 1, 16000);
 
   const sky = createSky();
-  scene.add(sky, createMountains(lowPower));
+  const mountains = createMountains(lowPower);
+  scene.add(sky, mountains);
 
   // Captura única de céu + montanhas para os reflexos da água e a luz ambiente do navio
   const cubeRT = new THREE.WebGLCubeRenderTarget(lowPower ? 256 : 512, {
@@ -61,7 +63,11 @@ function start() {
   const ship = new Ship();
   const water = createWater(ocean, cubeRT.texture, lowPower);
   const U = water.material.uniforms;
-  const shipView = createShip({ lowPower });
+  const contact = new HullContact(), mirror = new ShipMirror(lowPower);
+  U.uContact.value = contact.texture;
+  U.uMirror.value = mirror.target.texture;
+  U.uMirrorVP.value = mirror.matrix;
+  const shipView = createShip({ lowPower, contact: contact.texture });
   const snow = createSnow(lowPower ? 700 : 1600);
   const spray = new Spray(lowPower ? 350 : 700);
   scene.add(water, shipView.group, snow, spray.points);
@@ -386,6 +392,7 @@ function start() {
     g.position.y = ship.heave;
     g.rotation.set(ship.roll, 0, ship.pitch);
     g.updateMatrixWorld();
+    contact.update(dt, ocean, ship);
     U.uShipInv.value.copy(g.matrixWorld).invert();
 
     // Borrifo quando a onda sobe depressa em relação à roda de proa
@@ -402,8 +409,11 @@ function start() {
   function syncUniforms() {
     U.uChop.value = ocean.chop; U.uFoamJ.value = ocean.foamThreshold; U.uSigmaJ.value = ocean.sigmaJ;
     U.uSpeed.value = ship.V; U.uU10.value = ocean.params.U10; U.uHs.value = ocean.params.Hs;
+    U.uBow.value = contact.bow;
   }
 
+  const notMirrored = [sky, mountains, water, snow, spray.points, arrows, ...shipView.fine];
+  let tick = 0;
   let last = performance.now(), slow = 0, uiClock = 1;
   function frame(now) {
     const raw = (now - last) / 1000; last = now;
@@ -413,7 +423,12 @@ function start() {
     updateCamera(dt);
     sky.position.copy(camera.position);
     if (arrows.visible) updateArrows();
+    // Espelho em quadros alternados: a imagem é reprojetada, e o atraso não se percebe.
+    const mirrored = mode === 0 && (tick++ % 2 === 0);
+    if (mirrored) mirror.render(renderer, scene, camera, notMirrored);
+    renderer.shadowMap.autoUpdate = !mirrored; // o espelho já atualizou as sombras deste quadro
     renderer.render(scene, camera);
+    renderer.shadowMap.autoUpdate = true;
     uiClock += dt;
     if (uiClock > 0.125) { updateInstruments(); uiClock = 0; }
     // Resolução adaptativa: reduz se ficar abaixo de ~36 fps por um tempo
@@ -435,5 +450,5 @@ function start() {
     window.mostrarFallback('A placa de vídeo interrompeu a cena. Recarregue a página para tentar de novo.');
   });
 
-  if (new URLSearchParams(location.search).has('debug')) window.sim = { ocean, ship, camera, controls, renderer, setView, simulate, frame, water, get dpr() { return dpr; } };
+  if (new URLSearchParams(location.search).has('debug')) window.sim = { ocean, ship, camera, controls, renderer, setView, simulate, frame, water, contact, mirror, get dpr() { return dpr; } };
 }

@@ -2,6 +2,7 @@
 import { WAVE_GLSL } from './oceanModel.js';
 import { WAKE_GAIN } from './cfdData.js';
 import { HULL } from './shipModel.js';
+import { CONTACT_X0, CONTACT_LEN } from './contact.js';
 
 export const NOISE_GLSL = /* glsl */ `
 float hash21(vec2 p) {
@@ -139,9 +140,28 @@ float halfBreadth(float x) {
   float fwd = 1.0 - pow(clamp((s - 0.2) / 0.8, 0.0, 1.0), 2.2);
   float aft = 1.0 - 0.22 * pow(clamp((-s - 0.55) / 0.45, 0.0, 1.0), 2.0);
   return HB * fwd * aft;
+}
+// Meia-boca no ponto (x, y) do referencial do navio, com lançamento e alargamento da proa.
+float hullEdge(float x, float y) {
+  float rake = clamp((x / HL - 0.6) / 0.4, 0.0, 1.0);
+  float s = clamp((x - rake * rake * (y > 0.0 ? 0.55 : 0.35) * y) / HL, -1.0, 1.0);
+  float up = clamp(y / 9.0, 0.0, 1.0);
+  float fair = sqrt(max(1.0 - pow(clamp((s - 0.62) / 0.38, 0.0, 1.0), 2.6), 0.0));
+  return halfBreadth(s * HL) + 4.3 * pow(clamp((s - 0.3) / 0.6, 0.0, 1.0), 1.3) * pow(up, 1.7) * fair;
+}
+// Onda de proa: crista que nasce na roda e se abre para os bordos. Empírica, só visual.
+uniform float uBow;
+float bowWave(vec2 p) {
+  float d = HL - p.x, az = abs(p.y);
+  if (d < -4.0 || d > 70.0 || az > 34.0) return 0.0;
+  float w = 1.3 + 0.055 * max(d, 0.0);
+  float q = (az - 1.1 - 0.31 * max(d, 0.0)) / w;
+  float amp = min(uSpeed * uSpeed / 19.62 * 1.05, 2.2) * uBow;
+  return amp * exp(-q * q) * smoothstep(-2.5, 4.0, d) * exp(-max(d, 0.0) / 17.0) * smoothstep(70.0, 45.0, d);
 }`;
 
 export const WATER_VERT = /* glsl */ `
+uniform int uMode;
 attribute float spacing;
 varying vec2 vP;
 varying vec3 vWorld;
@@ -152,6 +172,7 @@ void main() {
   Surf s = gerstner(vP, spacing);
   vec3 p = vec3(vP.x, 0.0, vP.y) + s.disp;
   p.y += shipWake(vP, spacing).x;
+  if (uMode == 0) p.y += bowWave(p.xz);
   vWorld = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
@@ -164,7 +185,8 @@ uniform int uMode;               // 0 realista, 1 altura, 2 inclinação, 3 velo
 uniform vec2 uRange;
 uniform vec3 uRamp[3];
 uniform samplerCube uEnv;
-uniform mat4 uShipInv;
+uniform mat4 uShipInv, uMirrorVP;
+uniform sampler2D uMirror, uContact;
 varying vec2 vP;
 varying vec3 vWorld;
 ${NOISE_GLSL}
@@ -178,7 +200,19 @@ float box(vec3 o, vec3 d, vec3 c, vec3 h) {
   float tn = max(max(a.x, a.y), a.z), tf = min(min(b.x, b.y), b.z);
   return (tn > tf || tf < 0.0) ? -1.0 : max(tn, 0.0);
 }
-// Reflexo simplificado: o casco e a superestrutura viram três caixas.
+// Reflexo: o raio refletido encontra o volume do navio, e esse ponto é lido na imagem
+// espelhada. Assim o reflexo acompanha a onda, e não um plano fixo.
+vec4 shipReflection(vec3 ro, vec3 rd, float rough) {
+  vec3 o = (uShipInv * vec4(ro, 1.0)).xyz, d = mat3(uShipInv) * rd + 1e-5;
+  float t = box(o, d, vec3(2.0, 13.0, 0.0), vec3(49.0, 18.0, 6.2));
+  if (t < 0.0) return vec4(0.0);
+  vec4 c = uMirrorVP * vec4(ro + rd * t, 1.0);
+  if (c.w <= 0.0) return vec4(0.0);
+  vec2 uv = c.xy / c.w * 0.5 + 0.5;
+  vec2 e = smoothstep(vec2(0.0), vec2(0.03), uv) * smoothstep(vec2(0.0), vec2(0.03), 1.0 - uv);
+  return textureLod(uMirror, uv, clamp(rough * (2.0 + t * 0.12), 0.0, 4.0)) * e.x * e.y;
+}
+// Sombra simplificada: o casco e a superestrutura viram três caixas.
 vec4 shipHit(vec3 ro, vec3 rd) {
   vec3 o = (uShipInv * vec4(ro, 1.0)).xyz, d = mat3(uShipInv) * rd + 1e-5;
   float best = 1e9; vec3 col = vec3(0.0);
@@ -240,6 +274,9 @@ void main() {
       fr *= 2.6; am *= 0.80;
     }
     slope += rip * gust;
+    vec2 wp = vWorld.xz;
+    float bw = bowWave(wp);
+    slope += (vec2(bowWave(wp + vec2(0.4, 0.0)), bowWave(wp + vec2(0.0, 0.4))) - bw) / 0.4;
     vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
     float nv = max(dot(N, V), 0.02);
     float rough = clamp(sqrt(0.0025 + lost * gust * 1.4), 0.05, 0.6);
@@ -250,8 +287,8 @@ void main() {
     vec3 env = textureLod(uEnv, R, rough * 7.0).rgb;
     float near = 1.0 - smoothstep(160.0, 260.0, length(vP));
     if (near > 0.0) {
-      vec4 hit = shipHit(vWorld, R);
-      env = mix(env, hit.rgb * 0.8, hit.a * near * 0.9);
+      vec4 hit = shipReflection(vWorld, R, rough) * near;
+      env = env * (1.0 - hit.a) + hit.rgb;
     }
     float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) / (1.0 + 6.0 * rough);
 
@@ -288,16 +325,23 @@ void main() {
       float wd = 5.5 + 0.055 * aft;
       turb = smoothstep(wd, wd * 0.45, az) * exp(-aft / 170.0) * smoothstep(-3.0, 3.0, aft);
     }
-    float side = az - halfBreadth(vP.x);
-    float along = smoothstep(HL + 3.0, HL - 5.0, vP.x) * smoothstep(-HL - 2.0, -HL + 6.0, vP.x);
-    float bowDist = HL - vP.x;
-    float skirt = exp(-max(side, 0.0) / (0.9 + 0.045 * bowDist)) * along * (0.72 + 0.6 * exp(-bowDist / 22.0));
-    float arm = exp(-pow((az - 1.5 - 0.30 * bowDist) / (1.0 + 0.035 * bowDist), 2.0))
-              * exp(-bowDist / 60.0) * step(0.0, bowDist);
-    foam += smoothstep(0.42, 0.85, (turb * 1.0 + skirt * 1.05 + arm * 0.75) * min(sp * 1.25, 1.2) + tex * 0.46 - 0.04) * min(sp * 1.6, 1.0);
+    // Distância até o costado no referencial do navio: a espuma segue a linha d'água real.
+    vec3 pl = (uShipInv * vec4(vWorld, 1.0)).xyz;
+    float side = abs(pl.z) - hullEdge(pl.x, pl.y);
+    float along = smoothstep(HL + 3.0, HL - 1.0, pl.x) * smoothstep(-HL - 2.0, -HL + 3.0, pl.x);
+    float bowDist = HL - pl.x, wz = abs(wp.y);
+    float fresh = near > 0.0 ? texture2D(uContact, vec2((pl.x - ${CONTACT_X0.toFixed(1)}) / ${CONTACT_LEN.toFixed(1)}, pl.z > 0.0 ? 0.75 : 0.25)).g : 0.0;
+    float out1 = max(side, 0.0);
+    float skirt = exp(-out1 / (0.35 + 1.1 * fresh + 0.028 * max(bowDist, 0.0) * min(sp, 1.0))) * along * (0.42 + 0.75 * fresh);
+    float arm = exp(-pow((wz - 1.4 - 0.31 * bowDist) / (0.9 + 0.04 * max(bowDist, 0.0)), 2.0))
+              * exp(-bowDist / 42.0) * smoothstep(-1.0, 1.5, bowDist) * uBow;
+    foam += smoothstep(0.42, 0.85, (turb + arm * (0.85 + 0.45 * exp(-max(bowDist, 0.0) / 14.0))) * min(sp * 1.25, 1.2) + tex * 0.46 - 0.04) * min(sp * 1.6, 1.0);
+    foam += smoothstep(0.40, 0.88, skirt + tex * 0.55 - 0.10) * near;
+    // Fio contínuo de espuma no encontro com a chapa
+    foam += exp(-out1 / 0.22) * along * (0.35 + 0.5 * tex) * near;
     foam = clamp(foam, 0.0, 1.0) * (1.0 - 0.6 * smoothstep(300.0, 2500.0, dist));
 
-    float ao = 1.0 - 0.55 * exp(-max(side, 0.0) / 2.5) * along;
+    float ao = 1.0 - 0.55 * exp(-out1 / 2.2) * along;
     col = mix(body * ao, env, clamp(F, 0.0, 1.0)) + sun * min(spec, 6.0) * shade;
     vec3 foamCol = vec3(0.72, 0.78, 0.81) * (vec3(0.42, 0.50, 0.56) + vec3(0.9, 0.62, 0.44) * nl * shade) * ao;
     col = mix(col, foamCol, foam * 0.9);

@@ -53,7 +53,7 @@ Heave, pitch e roll como massa-mola-amortecedor, com excitação por movimento r
 
 - Sem turbulência, viscosidade local, quebra de onda, água no convés, difração ou memória do fluido.
 - Sem surge, sway e yaw. Massas adicionais e amortecimentos são constantes típicas, não calculadas.
-- A esteira de Kelvin e a espuma do casco são só visuais e não realimentam a dinâmica.
+- A esteira de Kelvin, a onda de proa, a espuma do casco e a faixa molhada são só visuais e não realimentam a dinâmica.
 
 ## Comparação com CFD (`src/cfdData.js`)
 
@@ -86,6 +86,7 @@ src/shipModel.js      dinâmica e resistência do navio
 src/cfdData.js        leitura de JSON/CSV e modelos analíticos
 src/shaders.js        água, céu e montanhas
 src/environment.js    malhas do ambiente, neve e borrifo
+src/contact.js        linha d'água, casco molhado, espuma do casco e reflexo do navio
 src/shipMesh.js       navio procedural: casco, superestrutura, convés e texturas
 src/charts.js         gráficos
 src/boot.js           diálogos e fallback sem WebGL

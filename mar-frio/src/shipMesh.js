@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HULL } from './shipModel.js';
+import { wetHull } from './contact.js';
+import { NOISE_GLSL } from './shaders.js';
 
 const { L, B, T, F } = HULL;
 const NAME = 'MAR FRIO';
@@ -158,9 +160,9 @@ function hullTextures(low) {
   g.save(); g.beginPath(); g.rect(0, Y(0.55), W, H); g.clip();
   blotches(g, W, H, 120, ['92,48,40', '28,20,18', '62,66,48'], 30, 180, 0.32); g.restore();
   g.fillStyle = '#c9cbc6'; g.fillRect(0, Y(0.78), W, 0.23 * py);
-  // Faixa molhada e sal junto à linha d'água
+  // Mancha permanente junto à linha d'água (a parte molhada é dinâmica, em contact.js)
   const wet = g.createLinearGradient(0, Y(2.6), 0, Y(0.4));
-  wet.addColorStop(0, 'rgba(18,14,14,0)'); wet.addColorStop(1, 'rgba(18,14,14,.42)');
+  wet.addColorStop(0, 'rgba(18,14,14,0)'); wet.addColorStop(1, 'rgba(18,14,14,.20)');
   g.fillStyle = wet; g.fillRect(0, Y(2.6), W, 2.2 * py);
 
   // Chapeamento: variação por chapa, soldas e abaulamento entre cavernas
@@ -293,7 +295,7 @@ function markTexture(kind) {
 
 // ---------- Montagem ----------
 
-export function createShip({ lowPower = false } = {}) {
+export function createShip({ lowPower = false, contact } = {}) {
   seed = 7;
   const ship = new THREE.Group();
   const std = (color, roughness, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
@@ -310,6 +312,7 @@ export function createShip({ lowPower = false } = {}) {
     green_l: std('#021', 0.4, { emissive: '#19ff7a', emissiveIntensity: 1.6 }),
     white_l: std('#fff', 0.4, { emissive: '#ffe2b8', emissiveIntensity: 2.2 }),
   };
+  if (contact) wetHull(M.hull, contact, NOISE_GLSL);
   const buckets = {};
   const put = (key, geo) => { (buckets[key] ??= []).push(geo); return geo; };
   const box = (key, w, h, d, x, y, z, ry = 0) => put(key, new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z));
@@ -585,6 +588,8 @@ export function createShip({ lowPower = false } = {}) {
   const c = new THREE.Color();
   return {
     group: ship,
+    /** Peças finas demais para aparecer no reflexo. */
+    fine: ship.children.filter((o) => o.name === 'rail' || o.material.transparent),
     update(dt) { radars[0].rotation.y += dt * 2.4; radars[1].rotation.y -= dt * 3.1; },
     /** colorFn(x/L) devolve uma cor; null volta à pintura normal. */
     setHullColor(colorFn) {
